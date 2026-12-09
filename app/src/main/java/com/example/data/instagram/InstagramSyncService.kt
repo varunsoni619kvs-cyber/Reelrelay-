@@ -121,9 +121,15 @@ class InstagramSyncService(
             val result = processReelComments(
                 bearer = "Bearer ${session.accessToken}",
                 igUserId = session.instagramUserId,
+                igUsername = session.instagramUsername,
                 reel = reel,
                 nowMillis = nowMillis,
-                maxPages = 5
+                maxPages = 5,
+                alreadyMessagedUsernames = fetchAlreadyMessagedUsernames(
+                    bearer = "Bearer ${session.accessToken}",
+                    igUserId = session.instagramUserId,
+                    igUsername = session.instagramUsername
+                )
             )
             Result.success(result.copy(syncedReelsCount = 1))
         } catch (e: CancellationException) {
@@ -144,6 +150,11 @@ class InstagramSyncService(
         return try {
             val syncedCount = syncReels(session, currentReels).getOrElse { 0 }
             val bearer = "Bearer ${session.accessToken}"
+            val alreadyMessagedUsernames = fetchAlreadyMessagedUsernames(
+                bearer = bearer,
+                igUserId = session.instagramUserId,
+                igUsername = session.instagramUsername
+            )
             var scannedComments = 0
             var sentDms = 0
             var sentCommentReplies = 0
@@ -159,9 +170,11 @@ class InstagramSyncService(
                 val perReel = processReelComments(
                     bearer = bearer,
                     igUserId = session.instagramUserId,
+                    igUsername = session.instagramUsername,
                     reel = reel,
                     nowMillis = nowMillis,
-                    maxPages = 5
+                    maxPages = 5,
+                    alreadyMessagedUsernames = alreadyMessagedUsernames
                 )
                 scannedComments += perReel.scannedCommentsCount
                 sentDms += perReel.sentDmsCount
@@ -192,9 +205,11 @@ class InstagramSyncService(
     private suspend fun processReelComments(
         bearer: String,
         igUserId: String,
+        igUsername: String,
         reel: ReelAutomation,
         nowMillis: Long,
-        maxPages: Int
+        maxPages: Int,
+        alreadyMessagedUsernames: MutableSet<String>
     ): SyncRunSummary {
         val mediaId = reel.instagramMediaId ?: return SyncRunSummary(0, 0, 0)
         val comments = fetchCommentsPaginated(bearer, mediaId, maxPages)
@@ -216,6 +231,7 @@ class InstagramSyncService(
             val commentText = comment.text.orEmpty()
             val commentEpochMs = parseCommentTimestampMillis(comment.timestamp)
             val ageMillis = commentEpochMs?.let { (nowMillis - it).coerceAtLeast(0L) }
+            val commenterUsername = comment.username.orEmpty()
 
             val eval = CommentAutomationEngine.evaluateComment(
                 rule = reel.copy(repliedCommentIds = repliedSet),
@@ -224,13 +240,15 @@ class InstagramSyncService(
                 commentAgeMillis = ageMillis,
                 commentTimestampMillis = commentEpochMs,
                 ruleCreatedAtMillis = ruleCreatedMillis,
-                commenterUsername = comment.username.orEmpty()
+                commenterUsername = commenterUsername,
+                alreadyMessagedUsernames = alreadyMessagedUsernames
             )
 
             when (eval) {
                 is EvaluationResult.Skipped -> {
                     when (eval.reason) {
-                        SkipReason.ALREADY_REPLIED -> alreadyReplied++
+                        SkipReason.ALREADY_REPLIED,
+                        SkipReason.USER_ALREADY_MESSAGED -> alreadyReplied++
                         SkipReason.WINDOW_EXPIRED -> expired++
                         else -> Unit
                     }
@@ -261,6 +279,10 @@ class InstagramSyncService(
                         }
 
                         repliedSet.add(comment.id)
+                        val normalizedUser = commenterUsername.trim().removePrefix("@").lowercase()
+                        if (normalizedUser.isNotEmpty() && !normalizedUser.equals(igUsername.trim().removePrefix("@"), ignoreCase = true)) {
+                            alreadyMessagedUsernames.add(normalizedUser)
+                        }
                         runningSentCount++
                         sent++
                         updatedReel = true
@@ -345,6 +367,61 @@ class InstagramSyncService(
             page++
         }
         return allComments
+    }
+
+    private suspend fun fetchAlreadyMessagedUsernames(
+        bearer: String,
+        igUserId: String,
+        igUsername: String,
+        maxPages: Int = 5
+    ): MutableSet<String> {
+        val messaged = mutableSetOf<String>()
+        val cleanSelfUsername = igUsername.trim().removePrefix("@").lowercase()
+        var cursor: String? = null
+        var page = 0
+
+        while (page < maxPages) {
+            val response = try {
+                api.getConversations(
+                    bearerToken = bearer,
+                    igUserId = igUserId,
+                    limit = 50,
+                    after = cursor
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                break
+            }
+
+            for (conversation in response.data) {
+                val messages = conversation.messages?.data.orEmpty()
+                val creatorHasSentMessage = messages.any { msg ->
+                    val senderId = msg.from?.id.orEmpty()
+                    val senderUser = msg.from?.username.orEmpty().trim().removePrefix("@").lowercase()
+                    (senderId.isNotEmpty() && senderId == igUserId) ||
+                        (cleanSelfUsername.isNotEmpty() && senderUser == cleanSelfUsername)
+                }
+                if (creatorHasSentMessage) {
+                    conversation.participants?.data.orEmpty().forEach { participant ->
+                        val pId = participant.id.orEmpty()
+                        val pUser = participant.username.orEmpty().trim().removePrefix("@").lowercase()
+                        val isSelf = (pId.isNotEmpty() && pId == igUserId) ||
+                            (cleanSelfUsername.isNotEmpty() && pUser == cleanSelfUsername)
+                        if (!isSelf && pUser.isNotEmpty()) {
+                            messaged.add(pUser)
+                        }
+                    }
+                }
+            }
+
+            val nextCursor = response.paging?.cursors?.after
+            val hasNext = !response.paging?.next.isNullOrBlank() && !nextCursor.isNullOrBlank()
+            if (!hasNext || nextCursor == cursor) break
+            cursor = nextCursor
+            page++
+        }
+        return messaged
     }
 
     private fun parseCommentTimestampMillis(rawTimestamp: String?): Long? {

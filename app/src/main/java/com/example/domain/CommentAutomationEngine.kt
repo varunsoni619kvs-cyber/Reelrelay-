@@ -18,6 +18,7 @@ enum class SkipReason(val userMessage: String) {
     AUTOMATION_PAUSED("Automation is currently paused for this Reel."),
     EMPTY_COMMENT("Comment text is empty."),
     ALREADY_REPLIED("A DM has already been sent for this comment."),
+    USER_ALREADY_MESSAGED("You have already sent a DM to this user."),
     WINDOW_EXPIRED("Comment is older than Meta's 7-day private reply window."),
     PAST_COMMENT_EXCLUDED("Past comments are excluded for this Reel rule."),
     NO_KEYWORDS_CONFIGURED("Add at least one trigger word or switch to Any Comment mode."),
@@ -37,7 +38,8 @@ object CommentAutomationEngine {
         commentTimestampMillis: Long? = null,
         ruleCreatedAtMillis: Long? = null,
         ignorePausedState: Boolean = false,
-        commenterUsername: String = ""
+        commenterUsername: String = "",
+        alreadyMessagedUsernames: Set<String> = emptySet()
     ): EvaluationResult {
         if (!ignorePausedState && !rule.automationEnabled) {
             return EvaluationResult.Skipped(SkipReason.AUTOMATION_PAUSED)
@@ -50,6 +52,11 @@ object CommentAutomationEngine {
 
         if (commentId.isNotBlank() && rule.repliedCommentIds.contains(commentId)) {
             return EvaluationResult.Skipped(SkipReason.ALREADY_REPLIED)
+        }
+
+        val normalizedCommenter = commenterUsername.trim().removePrefix("@").lowercase()
+        if (normalizedCommenter.isNotEmpty() && normalizedCommenter in alreadyMessagedUsernames) {
+            return EvaluationResult.Skipped(SkipReason.USER_ALREADY_MESSAGED)
         }
 
         if (!rule.includePastComments &&

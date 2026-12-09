@@ -426,7 +426,7 @@ fun ReelEditorScreen(
                                 color = PlatinumSilver
                             )
                             Text(
-                                text = "Also send DMs to unreplied comments already posted on this Reel (within Meta's 7-day reply window; skips already DMed comments).",
+                                text = "Also DM unreplied comments already posted on this Reel (within Meta's 7-day window; automatically skips anyone you've already sent a DM to, with or without a comment reply).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BrushedAluminum
                             )

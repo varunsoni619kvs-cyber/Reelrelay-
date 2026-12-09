@@ -170,4 +170,16 @@ class CommentAutomationEngineTest {
         ) as EvaluationResult.Matched
         assertEquals(null, matchedNoReply.publicReply)
     }
+
+    @Test
+    fun `skips user who was already sent a DM even if their comment was not replied to`() {
+        val result = CommentAutomationEngine.evaluateComment(
+            rule = newspaperRule(),
+            commentId = "c_unreplied_99",
+            commentText = "news",
+            commenterUsername = "priya_manual_dm",
+            alreadyMessagedUsernames = setOf("priya_manual_dm")
+        )
+        assertEquals(EvaluationResult.Skipped(SkipReason.USER_ALREADY_MESSAGED), result)
+    }
 }

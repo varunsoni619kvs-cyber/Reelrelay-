@@ -93,6 +93,42 @@ data class PublicCommentReplyResponse(
     @Json(name = "id") val id: String? = null
 )
 
+@JsonClass(generateAdapter = true)
+data class IgParticipant(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "username") val username: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class IgParticipantsWrapper(
+    @Json(name = "data") val data: List<IgParticipant> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class IgMessageItem(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "from") val from: IgParticipant? = null,
+    @Json(name = "created_time") val createdTime: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class IgMessagesWrapper(
+    @Json(name = "data") val data: List<IgMessageItem> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class IgConversationItem(
+    @Json(name = "id") val id: String,
+    @Json(name = "participants") val participants: IgParticipantsWrapper? = null,
+    @Json(name = "messages") val messages: IgMessagesWrapper? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class IgConversationListResponse(
+    @Json(name = "data") val data: List<IgConversationItem> = emptyList(),
+    @Json(name = "paging") val paging: IgPaging? = null
+)
+
 interface InstagramGraphApi {
 
     @GET("me")
@@ -130,6 +166,16 @@ interface InstagramGraphApi {
         @Path("commentId") commentId: String,
         @Query("message") message: String
     ): PublicCommentReplyResponse
+
+    @GET("{igUserId}/conversations")
+    suspend fun getConversations(
+        @Header("Authorization") bearerToken: String,
+        @Path("igUserId") igUserId: String,
+        @Query("platform") platform: String = "instagram",
+        @Query("fields") fields: String = "participants{id,username},messages.limit(10){from,created_time}",
+        @Query("limit") limit: Int = 50,
+        @Query("after") after: String? = null
+    ): IgConversationListResponse
 
     companion object {
         const val DEFAULT_BASE_URL = "https://graph.instagram.com/v26.0/"
