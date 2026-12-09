@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
@@ -167,7 +169,13 @@ fun ReelRelayRoot(
         initialValue = com.example.security.SecuritySettings()
     )
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseReady = remember(context) {
+        com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()
+    }
+
+    var currentUser by remember {
+        mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
     var vaultUnlocked by remember { mutableStateOf(false) }
 
     LaunchedEffect(securitySettings.screenPrivacyEnabled) {
@@ -186,16 +194,18 @@ fun ReelRelayRoot(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    if (firebaseReady) {
+        DisposableEffect(Unit) {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
+    if (firebaseReady && user == null) {
         AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
     } else if (securitySettings.vaultLockEnabled && !vaultUnlocked) {
         com.example.ui.auth.AppLockScreen(
@@ -206,23 +216,29 @@ fun ReelRelayRoot(
                 scope.launch {
                     sessionStore.clearSession()
                     securityStore.disableVaultPasscode()
-                    GoogleAuthHelper.signOut(
-                        credentialManager = credentialManager,
-                        scope = scope,
-                        onSignOutComplete = {
-                            vaultUnlocked = false
-                            currentUser = null
-                        }
-                    )
+                    if (firebaseReady) {
+                        GoogleAuthHelper.signOut(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onSignOutComplete = {
+                                vaultUnlocked = false
+                                currentUser = null
+                            }
+                        )
+                    } else {
+                        vaultUnlocked = false
+                    }
                 }
             }
         )
     } else {
-        key(user.uid) {
+        val activeUserId = if (firebaseReady) user!!.uid else "local_device"
+        key(activeUserId) {
             AuthenticatedReelRelayApp(
-                currentUserId = user.uid,
-                userEmail = user.email,
-                userName = user.displayName,
+                currentUserId = activeUserId,
+                isLocalMode = !firebaseReady,
+                userEmail = user?.email,
+                userName = user?.displayName,
                 securityStore = securityStore,
                 securitySettings = securitySettings,
                 onVaultLockEnabled = { vaultUnlocked = true },
@@ -238,6 +254,7 @@ fun ReelRelayRoot(
 @Composable
 private fun AuthenticatedReelRelayApp(
     currentUserId: String,
+    isLocalMode: Boolean,
     userEmail: String?,
     userName: String?,
     securityStore: com.example.security.SecurityVaultStore,
@@ -253,7 +270,11 @@ private fun AuthenticatedReelRelayApp(
         key = currentUserId,
         factory = viewModelFactory {
             initializer {
-                val repo = AutomationRepository(context.applicationContext)
+                val repo: com.example.data.firestore.AutomationStore = if (isLocalMode) {
+                    com.example.data.local.LocalAutomationStore(context.applicationContext)
+                } else {
+                    AutomationRepository(context.applicationContext)
+                }
                 val sessionStore = InstagramSessionStore(context.applicationContext)
                 val api = InstagramGraphApi.create()
                 val syncService = InstagramSyncService(api = api, store = repo)
@@ -471,7 +492,8 @@ private fun AuthenticatedReelRelayApp(
                                         scope = scope,
                                         onSignOutComplete = onSignedOut
                                     )
-                                }
+                                },
+                                isLocalMode = isLocalMode
                             )
                         }
 
@@ -519,3 +541,4 @@ private fun AuthenticatedReelRelayApp(
         }
     }
 }
+

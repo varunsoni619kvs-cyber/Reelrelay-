@@ -306,6 +306,7 @@ fun ConnectScreen(
     onEnableVaultPasscode: (String, (String?) -> Unit) -> Unit = { _, _ -> },
     onDisableVaultPasscode: () -> Unit = {},
     onSignOut: () -> Unit,
+    isLocalMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var tokenInput by remember { mutableStateOf("") }
@@ -606,38 +607,48 @@ fun ConnectScreen(
                         )
                         Column {
                             Text(
-                                text = userName?.takeIf { it.isNotBlank() } ?: "Google Account",
+                                text = if (isLocalMode) {
+                                    "On-Device Storage"
+                                } else {
+                                    userName?.takeIf { it.isNotBlank() } ?: "Google Account"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = PlatinumSilver
                             )
                             Text(
-                                text = userEmail.orEmpty().ifBlank { "Cloud backup active" },
+                                text = if (isLocalMode) {
+                                    "Saved locally on tablet (add GOOGLE_SERVICES_JSON in GitHub Secrets for cloud sync)"
+                                } else {
+                                    userEmail.orEmpty().ifBlank { "Cloud backup active" }
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BrushedAluminum,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("sign_out_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = stringResource(R.string.sign_out),
-                            tint = PlatinumSilver,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.sign_out),
-                            color = PlatinumSilver
-                        )
+                    if (!isLocalMode) {
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = stringResource(R.string.sign_out),
+                                tint = PlatinumSilver,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.sign_out),
+                                color = PlatinumSilver
+                            )
+                        }
                     }
                 }
             }
