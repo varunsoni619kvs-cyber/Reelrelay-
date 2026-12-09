@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "ReelAutomation": {
+      "title": "ReelAutomation",
+      "description": "Per-Reel comment-to-DM automation configuration and delivery tracking owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "instagramMediaId": {
+          "type": "string",
+          "description": "Optional Instagram Graph API media ID when linked to a live Instagram Reel."
+        },
+        "reelUrl": {
+          "type": "string",
+          "description": "Permalink URL of the Instagram Reel."
+        },
+        "shortcode": {
+          "type": "string",
+          "description": "Extracted Reel shortcode used to match manual links with Instagram Graph API media."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title or caption snippet for the Reel."
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Optional thumbnail URL fetched from Instagram Graph API."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["MANUAL", "INSTAGRAM"],
+          "description": "Origin of the Reel entry."
+        },
+        "automationEnabled": {
+          "type": "boolean",
+          "description": "Whether comment-to-DM automation is currently active for this Reel."
+        },
+        "triggerMode": {
+          "type": "string",
+          "enum": ["SPECIFIC_WORDS", "ANY_COMMENT"],
+          "description": "Trigger evaluation strategy: specific trigger keywords or any comment."
+        },
+        "triggerKeywords": {
+          "type": "array",
+          "description": "List of trigger keywords (max 20) evaluated when triggerMode is SPECIFIC_WORDS."
+        },
+        "matchType": {
+          "type": "string",
+          "enum": ["CONTAINS", "EXACT"],
+          "description": "Keyword matching mode: word contained in comment or exact comment match."
+        },
+        "dmMessage": {
+          "type": "string",
+          "description": "Custom direct message text sent to commenters."
+        },
+        "dmLink": {
+          "type": "string",
+          "description": "Optional URL appended to the automated direct message."
+        },
+        "publicReplyEnabled": {
+          "type": "boolean",
+          "description": "Whether to also post a short public reply to the matched comment."
+        },
+        "publicReplyText": {
+          "type": "string",
+          "description": "Custom text for the optional public comment reply."
+        },
+        "includePastComments": {
+          "type": "boolean",
+          "description": "Whether to also scan and DM unreplied past comments on this Reel."
+        },
+        "sentCount": {
+          "type": "integer",
+          "description": "Total number of automated DMs sent for this Reel."
+        },
+        "repliedCommentIds": {
+          "type": "array",
+          "description": "Bounded list of Instagram comment IDs already replied to (prevents duplicate DMs)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "reelUrl",
+        "shortcode",
+        "title",
+        "source",
+        "automationEnabled",
+        "triggerMode",
+        "triggerKeywords",
+        "matchType",
+        "dmMessage",
+        "dmLink",
+        "publicReplyEnabled",
+        "publicReplyText",
+        "includePastComments",
+        "sentCount",
+        "repliedCommentIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DmActivityLog": {
+      "title": "DmActivityLog",
+      "description": "Immutable audit entry for each live or test DM automation trigger.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "reelId": {
+          "type": "string",
+          "description": "Document ID of the associated ReelAutomation."
+        },
+        "reelTitle": {
+          "type": "string",
+          "description": "Title of the Reel at the time of delivery."
+        },
+        "commentId": {
+          "type": "string",
+          "description": "Instagram comment ID or test identifier."
+        },
+        "commenterUsername": {
+          "type": "string",
+          "description": "Instagram username of the commenter."
+        },
+        "commentText": {
+          "type": "string",
+          "description": "Original comment text that triggered the automation."
+        },
+        "matchedTrigger": {
+          "type": "string",
+          "description": "Trigger keyword matched or 'Any Comment'."
+        },
+        "sentDmPreview": {
+          "type": "string",
+          "description": "Formatted direct message body and link sent to the commenter."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["LIVE", "TEST"],
+          "description": "Whether this log entry came from live Instagram Graph API or local trigger tester."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SENT", "FAILED"],
+          "description": "Delivery status of the private reply."
+        },
+        "errorMessage": {
+          "type": "string",
+          "description": "Optional error detail when status is FAILED."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of execution (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "reelId",
+        "reelTitle",
+        "commentId",
+        "commenterUsername",
+        "commentText",
+        "matchedTrigger",
+        "sentDmPreview",
+        "mode",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/reels/{reelId}": {
+      "schema": {
+        "$ref": "#/entities/ReelAutomation"
+      },
+      "description": "Per-user Instagram Reel comment-to-DM automation rules."
+    },
+    "/users/{userId}/dm_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/DmActivityLog"
+      },
+      "description": "Per-user chronological log of live and tested DM automation runs."
+    }
+  }
+}

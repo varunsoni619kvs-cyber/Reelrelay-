@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">ReelRelay</string>
+    <string name="tagline">Automate Instagram Reel DMs for free</string>
+    <string name="auth_subtitle">Connect your Instagram page or paste any Reel link to send custom DMs automatically when followers comment.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="nav_reels">Reels</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_connect">Connect</string>
+    <string name="add_reel_link">Add Reel</string>
+    <string name="sync_and_run">Sync &amp; Run</string>
+    <string name="empty_reels_title">No Reels added yet</string>
+    <string name="empty_reels_subtitle">Paste an Instagram Reel link or connect your free Instagram Professional page to import your Reels automatically.</string>
+    <string name="empty_activity_title">No DM activity yet</string>
+    <string name="empty_activity_subtitle">Run a quick trigger test inside any Reel or sync live Instagram comments to see delivered DMs here.</string>
+    <string name="trigger_specific_words">Trigger Words</string>
+    <string name="trigger_any_comment">Any Comment</string>
+    <string name="match_contains">Contains word</string>
+    <string name="match_exact">Exact match</string>
+    <string name="save_automation">Save Automation</string>
+    <string name="test_trigger">Test Trigger</string>
+    <string name="connect_instagram_title">Instagram Graph API (Free)</string>
+    <string name="connect_instagram_subtitle">Meta provides the official Instagram Graph API free for Creator and Business accounts—no paid third-party subscriptions required.</string>
+    <string name="verify_and_connect">Verify &amp; Connect</string>
+    <string name="disconnect_instagram">Disconnect</string>
+    <string name="sign_out">Sign Out</string>
+</resources>

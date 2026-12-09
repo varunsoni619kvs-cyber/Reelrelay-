@@ -1,0 +1,6 @@
+{
+  "name": "ReelRelay",
+  "description": "Free Instagram Reel comment-to-DM automation studio with per-Reel trigger words, custom DM links, and direct Instagram Graph API support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

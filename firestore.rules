@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidReelAutomation(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.reelUrl is string && data.reelUrl.size() <= 500 &&
+             data.shortcode is string && data.shortcode.size() <= 64 &&
+             data.source in ['MANUAL', 'INSTAGRAM'] &&
+             data.automationEnabled is bool &&
+             data.triggerMode in ['SPECIFIC_WORDS', 'ANY_COMMENT'] &&
+             data.triggerKeywords is list &&
+             data.triggerKeywords.size() <= 20 &&
+             (data.triggerKeywords.size() == 0 || data.triggerKeywords[0] is string) &&
+             data.matchType in ['CONTAINS', 'EXACT'] &&
+             data.dmMessage is string && data.dmMessage.size() >= 1 && data.dmMessage.size() <= 1000 &&
+             data.dmLink is string && data.dmLink.size() <= 500 &&
+             data.publicReplyEnabled is bool &&
+             data.publicReplyText is string && data.publicReplyText.size() <= 300 &&
+             data.includePastComments is bool &&
+             data.sentCount is int && data.sentCount >= 0 &&
+             data.repliedCommentIds is list &&
+             data.repliedCommentIds.size() <= 500 &&
+             (data.repliedCommentIds.size() == 0 || data.repliedCommentIds[0] is string) &&
+             (!('instagramMediaId' in data) || data.instagramMediaId == null || (data.instagramMediaId is string && data.instagramMediaId.size() <= 128)) &&
+             (!('thumbnailUrl' in data) || data.thumbnailUrl == null || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 1000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDmActivityLog(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.reelId is string && data.reelId.size() >= 1 && data.reelId.size() <= 128 &&
+             data.reelTitle is string && data.reelTitle.size() >= 1 && data.reelTitle.size() <= 140 &&
+             data.commentId is string && data.commentId.size() >= 1 && data.commentId.size() <= 128 &&
+             data.commenterUsername is string && data.commenterUsername.size() >= 1 && data.commenterUsername.size() <= 80 &&
+             data.commentText is string && data.commentText.size() >= 1 && data.commentText.size() <= 500 &&
+             data.matchedTrigger is string && data.matchedTrigger.size() >= 1 && data.matchedTrigger.size() <= 120 &&
+             data.sentDmPreview is string && data.sentDmPreview.size() >= 1 && data.sentDmPreview.size() <= 1500 &&
+             data.mode in ['LIVE', 'TEST'] &&
+             data.status in ['SENT', 'FAILED'] &&
+             (!('errorMessage' in data) || data.errorMessage == null || (data.errorMessage is string && data.errorMessage.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/reels/{reelId} {
+      allow get: if isOwner(userId) && isValidId(reelId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(reelId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'reelUrl', 'shortcode', 'source',
+                         'automationEnabled', 'triggerMode', 'triggerKeywords',
+                         'matchType', 'dmMessage', 'dmLink', 'publicReplyEnabled',
+                         'publicReplyText', 'includePastComments', 'sentCount',
+                         'repliedCommentIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'instagramMediaId', 'title', 'reelUrl', 'shortcode',
+                         'thumbnailUrl', 'source', 'automationEnabled', 'triggerMode',
+                         'triggerKeywords', 'matchType', 'dmMessage', 'dmLink',
+                         'publicReplyEnabled', 'publicReplyText', 'includePastComments',
+                         'sentCount', 'repliedCommentIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidReelAutomation(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(reelId) &&
+                       isValidReelAutomation(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Toggle active status
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'automationEnabled', 'updatedAt'
+                         ]) ||
+                         // Action: Save edited automation rule
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'reelUrl', 'shortcode', 'automationEnabled',
+                           'triggerMode', 'triggerKeywords', 'matchType',
+                           'dmMessage', 'dmLink', 'publicReplyEnabled',
+                           'publicReplyText', 'includePastComments', 'updatedAt'
+                         ]) ||
+                         // Action: Sync Reel metadata from Instagram Graph API
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'instagramMediaId', 'title', 'reelUrl', 'shortcode',
+                           'thumbnailUrl', 'source', 'updatedAt'
+                         ]) ||
+                         // Action: Record automated DM dispatch
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'sentCount', 'repliedCommentIds', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(reelId);
+    }
+
+    match /users/{userId}/dm_logs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'reelId', 'reelTitle', 'commentId',
+                         'commenterUsername', 'commentText', 'matchedTrigger',
+                         'sentDmPreview', 'mode', 'status', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'reelId', 'reelTitle', 'commentId',
+                         'commenterUsername', 'commentText', 'matchedTrigger',
+                         'sentDmPreview', 'mode', 'status', 'errorMessage',
+                         'createdAt'
+                       ]) &&
+                       isValidDmActivityLog(incoming(), userId);
+
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+  }
+}
