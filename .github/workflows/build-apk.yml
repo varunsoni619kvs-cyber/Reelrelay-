@@ -72,7 +72,6 @@ jobs:
           if ! $GRADLE_CMD :app:assembleDebug \
             --no-daemon \
             --console=plain \
-            --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8" \
             -Dorg.gradle.workers.max=2 2>&1 | tee gradle-build.log; then
             {
